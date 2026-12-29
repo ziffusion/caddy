@@ -1,4 +1,4 @@
-name: Caddy
+name: caddy
 
 on:
   push:
@@ -7,14 +7,19 @@ on:
     - cron: '0 3 * * *'
   workflow_dispatch:
 
+env:
+  - TARGET=${{ vars.REGISTRY }}/${{ github.repository }}
+
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   caddy:
     runs-on: docker
     defaults:
       run:
         shell: bash
-    env:
-      TARGET: ${{ vars.REGISTRY }}/${{ github.repository }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -58,9 +63,6 @@ jobs:
             echo "PLUGIN=$PLUGIN VERSION=$VERSION"
             VERSIONS+=$VERSION
           done
-
-          echo
-          echo VERSIONS=$VERSIONS
 
           NEW_FP=$(printf "%s" "$VERSIONS" | sha256sum | awk '{print $1}')
 
