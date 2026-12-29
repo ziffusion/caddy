@@ -9,6 +9,7 @@ on:
 
 env:
   REGISTRY: ${{ vars.REGISTRY || 'ghcr.io' }}
+  TARGET: ${{ vars.REGISTRY || 'ghcr.io' }}/${{ github.repository }}
   LABEL_FINGERPRINT: ${{ vars.LABEL_FINGERPRINT || 'com.ziffusion.fingerprint' }}
 
 permissions:
@@ -18,8 +19,6 @@ permissions:
 jobs:
   caddy:
     runs-on: ubuntu-latest
-    env:
-      TARGET: ${{ env.REGISTRY }}/${{ github.repository }}
     defaults:
       run:
         shell: bash
