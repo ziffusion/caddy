@@ -49,7 +49,7 @@ jobs:
 
           for PLUGIN in $PLUGINS
           do
-            VERSIONS+=$(git ls-remote "https://github.com/$PLUGIN" HEAD | awk '{print $1}')
+            VERSIONS+=$(git ls-remote "$PLUGIN" HEAD | awk '{print $1}')
           done
 
           LATEST_TAG="${REGISTRY}/${REPO}:latest"
