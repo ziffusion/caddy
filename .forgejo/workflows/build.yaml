@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-caddy:
+  caddy:
     runs-on: docker
     defaults:
       run:
