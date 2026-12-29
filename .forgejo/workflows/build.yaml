@@ -1,0 +1,80 @@
+name: Caddy
+
+on:
+  push:
+    branches: [ main ]
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  build-caddy:
+    runs-on: docker
+    defaults:
+      run:
+        shell: bash
+    env:
+      REGISTRY: forgejo.ziffusion.com
+      ACTOR: ${{ vars.BUILD_USER }}
+      TOKEN: ${{ secrets.BUILD_TOKEN }}
+      REPO: ${{ forgejo.repository }}
+      SHA: ${{ forgejo.sha }}
+      EVENT: ${{ forgejo.event_name }}
+      FINGERPRINT: com.ziffusion.fingerprint
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Upstream
+        id: upstream
+        run: |
+          set -euo pipefail
+
+          echo "$TOKEN" | docker login "$REGISTRY" -u "$ACTOR" --password-stdin
+
+          VERSIONS=""
+
+          for IMAGE in caddy:builder caddy:latest
+          do
+            VERSIONS+=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+          done
+
+          for PLUGIN in mholt/caddy-webdav.git caddyserver/forwardproxy.git lucaslorentz/caddy-docker-proxy.git caddy-dns/cloudflare.git
+          do
+            VERSIONS+=$(git ls-remote "https://github.com/$PLUGIN" HEAD | awk '{print $1}')
+          done
+
+          LATEST_TAG="${REGISTRY}/${REPO}:latest"
+          NEW_FP=$(printf "%s\n" "$VERSIONS" | sha256sum | awk '{print $1}')
+          OLD_FP=$(docker buildx imagetools inspect "$LATEST_TAG" --format "{{index .Config.Labels \"$FINGERPRINT\"}}" 2>/dev/null || echo "none")
+
+          echo "EVENT: $EVENT"
+          echo "OLD_FP: $OLD_FP"
+          echo "NEW_FP: $NEW_FP"
+
+          if [[ "$OLD_FP" == "$NEW_FP" && "$EVENT" == "schedule" ]]
+          then
+            echo "Build: false"
+            echo "should_build=false" >> "$FORGEJO_OUTPUT"
+          else
+            echo "Build: true"
+            echo "should_build=true" >> "$FORGEJO_OUTPUT"
+          fi
+
+          echo "fingerprint=$NEW_FP" >> "$FORGEJO_OUTPUT"
+
+      - name: Build
+        if: steps.upstream.outputs.should_build == 'true'
+        run: |
+          set -euo pipefail
+
+          LATEST_TAG="${REGISTRY}/${REPO}:latest"
+          SHA_TAG="${REGISTRY}/${REPO}:${SHA:0:7}"
+
+          docker build --pull --no-cache \
+            --label "$FINGERPRINT=${{ steps.upstream.outputs.fingerprint }}" \
+            -t "$LATEST_TAG" \
+            -t "$SHA_TAG" \
+            .
+          docker push "$LATEST_TAG"
+          docker push "$SHA_TAG"
