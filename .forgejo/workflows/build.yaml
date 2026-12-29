@@ -14,7 +14,7 @@ jobs:
       run:
         shell: bash
     env:
-      TARGET: ${{ vars.REGISTRY }}/${{ forgejo.repository }}
+      TARGET: ${{ vars.REGISTRY }}/${{ github.repository }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -62,7 +62,7 @@ jobs:
             OLD_FP="none"
           fi
 
-          EVENT=${{ forgejo.event_name }}
+          EVENT=${{ github.event_name }}
 
           echo
           echo "EVENT: $EVENT"
@@ -73,20 +73,20 @@ jobs:
           if [[ "$OLD_FP" == "$NEW_FP" && "$EVENT" == "schedule" ]]
           then
             echo "Build: false"
-            echo "should_build=false" >> "$FORGEJO_OUTPUT"
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
           else
             echo "Build: true"
-            echo "should_build=true" >> "$FORGEJO_OUTPUT"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
           fi
 
-          echo "fingerprint=$NEW_FP" >> "$FORGEJO_OUTPUT"
+          echo "fingerprint=$NEW_FP" >> "$GITHUB_OUTPUT"
 
       - name: Build
         if: steps.upstream.outputs.should_build == 'true'
         run: |
           set -euo pipefail
 
-          SHA=${{ forgejo.sha }}
+          SHA=${{ github.sha }}
           TAG=${SHA:0:7}
 
           docker build --pull --no-cache \
