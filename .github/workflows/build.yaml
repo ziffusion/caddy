@@ -57,13 +57,13 @@ jobs:
             VERSIONS+=$VERSION
           done
 
-          PLUGINS=$(grep -oE -- '--with[[:space:]]+github\.com/[^/]+/[^/@[:space:]]+' Dockerfile | awk '{print $2 ".git"}')
+          REPOS=$(grep -oE -- '--with[[:space:]]+github\.com/[^/]+/[^/@[:space:]]+' Dockerfile | awk '{print $2 ".git"}')
 
           echo
-          for PLUGIN in $PLUGINS
+          for REPO in $REPOS
           do
-            VERSION=$(git ls-remote "https://$PLUGIN" HEAD | awk '{print $1}')
-            echo "PLUGIN=$PLUGIN VERSION=$VERSION"
+            VERSION=$(git ls-remote "https://$REPO" HEAD | awk '{print $1}')
+            echo "REPO=$REPO VERSION=$VERSION"
             VERSIONS+=$VERSION
           done
 
