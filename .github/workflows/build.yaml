@@ -1,140 +1,111 @@
-name: Build Caddy image
+name: caddy
 
 on:
-  schedule:
-    - cron: "17 4 * * *"        # daily, 04:17 UTC
   push:
-    branches: [main]
-    paths: [Dockerfile, .github/workflows/build.yml]
+    branches: [ main ]
+  schedule:
+    - cron: '0 3 * * *'
   workflow_dispatch:
-    inputs:
-      force:
-        description: "Build even if nothing changed"
-        type: boolean
-        default: false
 
 env:
-  IMAGE: ghcr.io/${{ github.repository }}
+  TARGET: ${{ vars.REGISTRY }}/${{ github.repository }}
 
 permissions:
   contents: read
   packages: write
 
 jobs:
-  check:
+  caddy:
     runs-on: ubuntu-latest
-    outputs:
-      fingerprint: ${{ steps.fp.outputs.fingerprint }}
-      build: ${{ steps.cmp.outputs.build }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-go@v5
+      - name: Login ghcr.io
+        uses: docker/login-action@v3
         with:
-          go-version: stable
-          cache: false
+          username: ${{ vars.GHCR_USER || github.actor }}
+          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - uses: docker/login-action@v3
+      - name: Login forgejo
+        if: "!contains(github.server_url, 'github')"
+        uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ${{ vars.REGISTRY }}
+          username: ${{ vars.BUILD_USER }}
+          password: ${{ secrets.BUILD_TOKEN }}
 
-      - name: Compute upstream fingerprint
-        id: fp
+      - name: Upstream
+        id: upstream
         run: |
           set -euo pipefail
-          fp=$(
-            for img in caddy:builder caddy:latest; do
-              echo "$img $(docker buildx imagetools inspect "$img" --format '{{.Manifest.Digest}}')"
-            done
-            for mod in \
-              github.com/mholt/caddy-webdav \
-              github.com/caddyserver/forwardproxy \
-              github.com/lucaslorentz/caddy-docker-proxy/v2; do
-              echo "$mod $(go list -m -f '{{.Version}}' "$mod@latest")"
-            done
-            echo "dockerfile $(sha256sum Dockerfile | cut -d' ' -f1)"
-          )
-          echo "$fp"
-          # single line, ';'-separated, so it fits in an image label and a step output
-          echo "fingerprint=$(echo "$fp" | paste -sd';')" >> "$GITHUB_OUTPUT"
 
-      - name: Compare with last published image
-        id: cmp
-        env:
-          CURRENT: ${{ steps.fp.outputs.fingerprint }}
-          EVENT: ${{ github.event_name }}
-          FORCE: ${{ inputs.force }}
-        run: |
-          set -u
-          last=$(skopeo inspect --no-tags "docker://${IMAGE}:latest" 2>/dev/null \
-                 | jq -r '.Labels["upstream.fingerprint"] // ""' || true)
+          VERSIONS=
 
-          build=false
-          reason="nothing changed"
-          changes=""
+          IMAGES=$(awk '/^FROM[[:space:]]+/ {print $2}' Dockerfile)
 
-          if [ -z "$last" ]; then
-            reason="no previous image (or it has no fingerprint label)"
-            build=true
+          echo
+          for IMAGE in $IMAGES
+          do
+            VERSION=$(docker buildx imagetools inspect --format '{{json .}}' $IMAGE | jq -r '.manifest.digest')
+            echo "IMAGE=$IMAGE VERSION=$VERSION"
+            VERSIONS+=$VERSION
+          done
+
+          PLUGINS=$(grep -oE -- '--with[[:space:]]+github\.com/[^/]+/[^/@[:space:]]+' Dockerfile | awk '{print $2 ".git"}')
+
+          echo
+          for PLUGIN in $PLUGINS
+          do
+            VERSION=$(git ls-remote "https://$PLUGIN" HEAD | awk '{print $1}')
+            echo "PLUGIN=$PLUGIN VERSION=$VERSION"
+            VERSIONS+=$VERSION
+          done
+
+          NEW_FP=$(printf "%s" "$VERSIONS" | sha256sum | awk '{print $1}')
+
+          if docker pull "$TARGET:latest" >/dev/null 2>&1
+          then
+            OLD_FP=$(docker inspect --format "{{index .Config.Labels \"${{ vars.LABEL_FINGERPRINT }}\"}}" "$TARGET:latest" || echo "none")
           else
-            echo "$last"    | tr ';' '\n' | sort > last.txt
-            echo "$CURRENT" | tr ';' '\n' | sort > current.txt
-            changes=$(diff -U0 last.txt current.txt | grep -E '^[+-][^+-]' || true)
-            [ -n "$changes" ] && { reason="upstream changed"; build=true; }
+            OLD_FP="none"
           fi
 
-          if [ "$EVENT" != "schedule" ]; then
-            build=true; reason="triggered by $EVENT (${reason})"
-          elif [ "$FORCE" = "true" ]; then
-            build=true; reason="forced (${reason})"
+          EVENT=${{ github.event_name }}
+
+          echo
+          echo "EVENT: $EVENT"
+          echo "OLD_FP: $OLD_FP"
+          echo "NEW_FP: $NEW_FP"
+
+          echo
+          if [[ "$OLD_FP" == "$NEW_FP" && "$EVENT" == "schedule" ]]
+          then
+            echo "Build: false"
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Build: true"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
           fi
 
-          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "fingerprint=$NEW_FP" >> "$GITHUB_OUTPUT"
 
-          {
-            echo "### Build decision: \`$build\`"
-            echo "**Reason:** $reason"
-            if [ -n "$changes" ]; then
-              echo
-              echo '```diff'
-              echo "$changes"
-              echo '```'
-            fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build
+        if: steps.upstream.outputs.should_build == 'true'
+        run: |
+          set -euo pipefail
 
-  build:
-    needs: check
-    if: needs.check.outputs.build == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+          SHA=${{ github.sha }}
 
-      - uses: docker/setup-buildx-action@v3
+          TAG=${SHA:0:7}
 
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=raw,value=latest
-            type=raw,value={{date 'YYYYMMDD'}}
-          labels: |
-            upstream.fingerprint=${{ needs.check.outputs.fingerprint }}
-
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64
-          push: true
-          pull: true          # always fetch fresh base images
-          no-cache: true      # otherwise xcaddy may reuse a cached layer with old plugin versions
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          docker build --pull --no-cache \
+            --label "${{ vars.LABEL_FINGERPRINT }}=${{ steps.upstream.outputs.fingerprint }}" \
+            -t "$TARGET:latest" \
+            -t "$TARGET:$TAG" \
+            .
+          docker push "$TARGET:latest"
+          docker push "$TARGET:$TAG"
