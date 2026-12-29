@@ -14,13 +14,7 @@ jobs:
       run:
         shell: bash
     env:
-      REGISTRY: forgejo.ziffusion.com
-      ACTOR: ${{ vars.BUILD_USER }}
-      TOKEN: ${{ secrets.BUILD_TOKEN }}
-      REPO: ${{ forgejo.repository }}
-      SHA: ${{ forgejo.sha }}
-      EVENT: ${{ forgejo.event_name }}
-      FINGERPRINT: com.ziffusion.fingerprint
+      TARGET: ${{ vars.REGISTRY }}/${{ forgejo.repository }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,9 +24,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          echo "$DOCKE_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
+          echo "${{ secrets.DOCKER_TOKEN }}" | docker login -u "${{ vars.DOCKER_USER }}" --password-stdin
 
-          echo "$TOKEN" | docker login "$REGISTRY" -u "$ACTOR" --password-stdin
+          echo "${{ secrets.BUILD_TOKEN }}" | docker login "${{ vars.REGISTRY }}" -u "${{ vars.BUILD_USER }}" --password-stdin
 
           VERSIONS=""
 
@@ -54,9 +48,10 @@ jobs:
           VERSIONS+=$(git ls-remote "https://$PLUGIN" HEAD | awk '{print $1}')
           done
 
-          LATEST_TAG="${REGISTRY}/${REPO}:latest"
           NEW_FP=$(printf "%s\n" "$VERSIONS" | sha256sum | awk '{print $1}')
-          OLD_FP=$(docker buildx imagetools inspect "$LATEST_TAG" --format "{{index .Config.Labels \"$FINGERPRINT\"}}" 2>/dev/null || echo "none")
+          OLD_FP=$(docker buildx imagetools inspect "$TARGET:latest" --format "{{index .Config.Labels \"${{ vars.LABEL_FINGERPRINT }}\"}}" 2>/dev/null || echo "none")
+
+          EVENT=${{ forgejo.event_name }}
 
           echo "EVENT: $EVENT"
           echo "OLD_FP: $OLD_FP"
@@ -79,13 +74,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          LATEST_TAG="${REGISTRY}/${REPO}:latest"
-          SHA_TAG="${REGISTRY}/${REPO}:${SHA:0:7}"
+          SHA=${{ forgejo.sha }}
+          TAG=${SHA:0:7}
 
           docker build --pull --no-cache \
-            --label "$FINGERPRINT=${{ steps.upstream.outputs.fingerprint }}" \
-            -t "$LATEST_TAG" \
-            -t "$SHA_TAG" \
+            --label "${{ vars.LABEL_FINGERPRINT }}=${{ steps.upstream.outputs.fingerprint }}" \
+            -t "$TARGET:latest" \
+            -t "$TARGET:$TAG" \
             .
-          docker push "$LATEST_TAG"
-          docker push "$SHA_TAG"
+          docker push "$TARGET:latest"
+          docker push "$TARGET:$TAG"
