@@ -26,12 +26,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Login ghcr
+      - name: Login docker hub
         if: "!contains(github.server_url, 'github')"
         uses: docker/login-action@v3
         with:
-          username: ${{ vars.GHCR_USER }}
-          password: ${{ secrets.GHCR_TOKEN }}
+          username: ${{ vars.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_TOKEN }}
 
       - name: Login registry
         uses: docker/login-action@v3
