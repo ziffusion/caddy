@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   caddy:
-    runs-on: docker
+    runs-on: ubuntu-latest
     defaults:
       run:
         shell: bash
