@@ -34,12 +34,20 @@ jobs:
 
           VERSIONS=""
 
-          for IMAGE in caddy:builder caddy:latest
+          IMAGES=$(awk '/^FROM[[:space:]]+/ {print $2}' Dockerfile)
+
+          echo "IMAGES: $IMAGES"
+
+          for IMAGE in $IMAGES
           do
             VERSIONS+=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
           done
 
-          for PLUGIN in mholt/caddy-webdav.git caddyserver/forwardproxy.git lucaslorentz/caddy-docker-proxy.git caddy-dns/cloudflare.git
+          PLUGINS=$(grep -oE -- '--with[[:space:]]+github\.com/[^/]+/[^/@[:space:]]+' Dockerfile | awk '{print $2 ".git"}')
+
+          echo "PLUGINS: $PLUGINS"
+
+          for PLUGIN in $PLUGINS
           do
             VERSIONS+=$(git ls-remote "https://github.com/$PLUGIN" HEAD | awk '{print $1}')
           done
