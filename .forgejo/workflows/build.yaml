@@ -98,6 +98,7 @@ jobs:
           set -euo pipefail
 
           SHA=${{ github.sha }}
+
           TAG=${SHA:0:7}
 
           docker build --pull --no-cache \
