@@ -68,7 +68,6 @@ jobs:
 
           echo "fingerprint=$NEW_FP" >> "$FORGEJO_OUTPUT"
 
-
       - name: Build
         if: steps.upstream.outputs.should_build == 'true'
         run: |
