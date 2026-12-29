@@ -27,10 +27,11 @@ jobs:
       - name: Login ghcr.io
         uses: docker/login-action@v3
         with:
-          username: ${{ vars.GHCR_USER }}
-          password: ${{ secrets.GHCR_TOKEN }}
+          username: ${{ vars.GHCR_USER || github.actor }}
+          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Login forgejo
+        if: "!contains(github.server_url, 'github')"
         uses: docker/login-action@v3
         with:
           registry: ${{ vars.REGISTRY }}
