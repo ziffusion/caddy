@@ -32,6 +32,7 @@ jobs:
 
           IMAGES=$(awk '/^FROM[[:space:]]+/ {print $2}' Dockerfile)
 
+          echo
           for IMAGE in $IMAGES
           do
             VERSION=$(docker buildx imagetools inspect --format '{{json .}}' $IMAGE | jq -r '.manifest.digest')
@@ -41,6 +42,7 @@ jobs:
 
           PLUGINS=$(grep -oE -- '--with[[:space:]]+github\.com/[^/]+/[^/@[:space:]]+' Dockerfile | awk '{print $2 ".git"}')
 
+          echo
           for PLUGIN in $PLUGINS
           do
             VERSION=$(git ls-remote "https://$PLUGIN" HEAD | awk '{print $1}')
@@ -48,9 +50,10 @@ jobs:
             VERSIONS+=$VERSION
           done
 
+          echo
           echo VERSIONS=$VERSIONS
 
-          NEW_FP=$(printf "%s\n" "$VERSIONS" | sha256sum | awk '{print $1}')
+          NEW_FP=$(printf "%s" "$VERSIONS" | sha256sum | awk '{print $1}')
 
           if docker pull "$TARGET:latest" >/dev/null 2>&1
           then
@@ -61,10 +64,12 @@ jobs:
 
           EVENT=${{ forgejo.event_name }}
 
+          echo
           echo "EVENT: $EVENT"
           echo "OLD_FP: $OLD_FP"
           echo "NEW_FP: $NEW_FP"
 
+          echo
           if [[ "$OLD_FP" == "$NEW_FP" && "$EVENT" == "schedule" ]]
           then
             echo "Build: false"
