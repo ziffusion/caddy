@@ -49,6 +49,7 @@ jobs:
           done
 
           NEW_FP=$(printf "%s\n" "$VERSIONS" | sha256sum | awk '{print $1}')
+          OLD_FP=$(docker buildx imagetools inspect "$TARGET:latest" --format "{{index .Config.Labels \"${{ vars.LABEL_FINGERPRINT }}\"}}")
           OLD_FP=$(docker buildx imagetools inspect "$TARGET:latest" --format "{{index .Config.Labels \"${{ vars.LABEL_FINGERPRINT }}\"}}" 2>/dev/null || echo "none")
 
           EVENT=${{ forgejo.event_name }}
