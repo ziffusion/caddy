@@ -32,21 +32,23 @@ jobs:
 
           IMAGES=$(awk '/^FROM[[:space:]]+/ {print $2}' Dockerfile)
 
-          echo "IMAGES: $IMAGES"
-
           for IMAGE in $IMAGES
           do
-            VERSIONS+=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+            VERSION=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+            echo "IMAGE=$IMAGE VERSION=$VERSION"
+            VERSIONS+=$VERSION
           done
 
           PLUGINS=$(grep -oE -- '--with[[:space:]]+github\.com/[^/]+/[^/@[:space:]]+' Dockerfile | awk '{print $2 ".git"}')
 
-          echo "PLUGINS: $PLUGINS"
-
           for PLUGIN in $PLUGINS
           do
-          VERSIONS+=$(git ls-remote "https://$PLUGIN" HEAD | awk '{print $1}')
+            VERSION=$(git ls-remote "https://$PLUGIN" HEAD | awk '{print $1}')
+            echo "PLUGIN=$PLUGIN VERSION=$VERSION"
+            VERSIONS+=$VERSION
           done
+
+          echo VERSIONS=$VERSIONS
 
           NEW_FP=$(printf "%s\n" "$VERSIONS" | sha256sum | awk '{print $1}')
 
