@@ -8,7 +8,8 @@ on:
   workflow_dispatch:
 
 env:
-  TARGET: ${{ vars.REGISTRY }}/${{ github.repository }}
+  REGISTRY: ${{ vars.REGISTRY || 'ghcr.io' }}
+  LABEL_FINGERPRINT: ${{ vars.LABEL_FINGERPRINT || 'com.ziffusion.fingerprint' }}
 
 permissions:
   contents: read
@@ -17,6 +18,8 @@ permissions:
 jobs:
   caddy:
     runs-on: ubuntu-latest
+    env:
+      TARGET: ${{ env.REGISTRY }}/${{ github.repository }}
     defaults:
       run:
         shell: bash
@@ -24,19 +27,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Login ghcr.io
-        uses: docker/login-action@v3
-        with:
-          username: ${{ vars.GHCR_USER || github.actor }}
-          password: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
-
-      - name: Login forgejo
+      - name: Login ghcr
         if: "!contains(github.server_url, 'github')"
         uses: docker/login-action@v3
         with:
-          registry: ${{ vars.REGISTRY }}
-          username: ${{ vars.BUILD_USER }}
-          password: ${{ secrets.BUILD_TOKEN }}
+          username: ${{ vars.GHCR_USER }}
+          password: ${{ secrets.GHCR_TOKEN }}
+
+      - name: Login registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ vars.BUILD_USER || github.actor }}
+          password: ${{ secrets.BUILD_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Upstream
         id: upstream
@@ -67,9 +70,9 @@ jobs:
 
           NEW_FP=$(printf "%s" "$VERSIONS" | sha256sum | awk '{print $1}')
 
-          if docker pull "$TARGET:latest" >/dev/null 2>&1
+          if docker pull "${{ env.TARGET }}:latest" >/dev/null 2>&1
           then
-            OLD_FP=$(docker inspect --format "{{index .Config.Labels \"${{ vars.LABEL_FINGERPRINT }}\"}}" "$TARGET:latest" || echo "none")
+            OLD_FP=$(docker inspect --format "{{index .Config.Labels \"${{ env.LABEL_FINGERPRINT }}\"}}" "${{ env.TARGET }}:latest" || echo "none")
           else
             OLD_FP="none"
           fi
@@ -103,9 +106,9 @@ jobs:
           TAG=${SHA:0:7}
 
           docker build --pull --no-cache \
-            --label "${{ vars.LABEL_FINGERPRINT }}=${{ steps.upstream.outputs.fingerprint }}" \
-            -t "$TARGET:latest" \
-            -t "$TARGET:$TAG" \
+            --label "${{ env.LABEL_FINGERPRINT }}=${{ steps.upstream.outputs.fingerprint }}" \
+            -t "${{ env.TARGET }}:latest" \
+            -t "${{ env.TARGET }}:$TAG" \
             .
-          docker push "$TARGET:latest"
-          docker push "$TARGET:$TAG"
+          docker push "${{ env.TARGET }}:latest"
+          docker push "${{ env.TARGET }}:$TAG"
