@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  - TARGET=${{ vars.REGISTRY }}/${{ github.repository }}
+  TARGET: ${{ vars.REGISTRY }}/${{ github.repository }}
 
 permissions:
   contents: read
