@@ -30,6 +30,8 @@ jobs:
         run: |
           set -euo pipefail
 
+          echo "$DOCKE_TOKEN" | docker login -u "$DOCKER_USER" --password-stdin
+
           echo "$TOKEN" | docker login "$REGISTRY" -u "$ACTOR" --password-stdin
 
           VERSIONS=""
