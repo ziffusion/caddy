@@ -34,7 +34,7 @@ jobs:
 
           for IMAGE in $IMAGES
           do
-            VERSION=$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$IMAGE")
+            VERSION=$(docker buildx imagetools inspect --format '{{.manifest.digest}}' "$IMAGE")
             echo "IMAGE=$IMAGE VERSION=$VERSION"
             VERSIONS+=$VERSION
           done
